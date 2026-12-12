@@ -95,15 +95,6 @@ Open `http://localhost:3000` for the landing page, or `http://localhost:3000/pla
 
 ---
 
-## Deploy on Vercel
-
-1. Push this repository to GitHub.
-2. Import the repository in [Vercel](https://vercel.com/new) (Framework Preset: **Next.js**).
-3. Optional: set `NEXT_PUBLIC_SITE_URL` to your production domain (e.g. `https://codeasem.vercel.app`) for canonical URLs, `sitemap.xml`, `robots.txt`, and Open Graph tags.
-4. Click **Deploy**.
-
----
-
 ## Creator
 
 **Vivek Khasiya**  

@@ -1,0 +1,209 @@
+import { describe, it, expect } from 'vitest';
+import { useCpuStore } from './cpuStore';
+import { usePortsStore } from './portsStore';
+import { useFilesStore } from './filesStore';
+import { useMemoryUiStore } from '@/features/memory/memoryUiStore';
+import { assemble } from '@/lib/emulator/assembler';
+
+describe('Store Actions & State Tests', () => {
+  it('useCpuStore setRegister and writeMemoryByte operate correctly', () => {
+    const store = useCpuStore.getState();
+    store.setRegister('A', 0x55);
+    store.setRegister('B', 0xaa);
+
+    expect(useCpuStore.getState().registers.A).toBe(0x55);
+    expect(useCpuStore.getState().registers.B).toBe(0xaa);
+
+    store.writeMemoryByte(0x1234, 0x77);
+    expect(useCpuStore.getState().memory[0x1234]).toBe(0x77);
+    expect(useCpuStore.getState().touchedMemory.has(0x1234)).toBe(true);
+  });
+
+  it('useCpuStore setExecutionDelayMs updates delay correctly', () => {
+    useCpuStore.getState().setExecutionDelayMs(100);
+    expect(useCpuStore.getState().executionDelayMs).toBe(100);
+    useCpuStore.getState().setExecutionDelayMs(50);
+  });
+
+  it('useMemoryUiStore toggleDisplayMode toggles between HEX and DEC', () => {
+    useMemoryUiStore.getState().setDisplayMode('HEX');
+    expect(useMemoryUiStore.getState().displayMode).toBe('HEX');
+
+    useMemoryUiStore.getState().toggleDisplayMode();
+    expect(useMemoryUiStore.getState().displayMode).toBe('DEC');
+
+    useMemoryUiStore.getState().toggleDisplayMode();
+    expect(useMemoryUiStore.getState().displayMode).toBe('HEX');
+  });
+
+  it('usePortsStore setInputValue, writeToPort, and clearPort operate correctly', () => {
+    const ports = usePortsStore.getState();
+    ports.setInputValue(0, 0x42);
+    expect(ports.readFromPort(0)).toBe(0x42);
+
+    ports.writeToPort(1, 0x65); // ASCII 'e'
+    expect(usePortsStore.getState().ports[1]?.outputLines.length).toBeGreaterThan(0);
+    expect(usePortsStore.getState().ports[1]?.outputLines[0]).toContain('0x65');
+
+    ports.clearPort(1);
+    expect(usePortsStore.getState().ports[1]?.outputLines).toHaveLength(0);
+
+    // Dynamic ports across 00H-FFH
+    ports.setInputValue(0x25, 0x3a);
+    expect(ports.readFromPort(0x25)).toBe(0x3a);
+    ports.writeToPort(0x80, 0x41); // ASCII 'A'
+    expect(usePortsStore.getState().ports[0x80]?.outputLines[0]).toContain('0x41');
+    ports.removePort(0x80);
+    expect(usePortsStore.getState().ports[0x80]).toBeUndefined();
+  });
+
+  it('useCpuStore loadProgram initializes initialMemorySnapshot and configuredMemoryOverrides', () => {
+    const bytes = new Uint8Array([0x3e, 0x05, 0x76]); // MVI A, 05H; HLT
+    const overrides = { 0x2050: 0x42, 0x2051: 0x99 };
+
+    useCpuStore.getState().loadProgram(bytes, 0x0800, [], {}, [], overrides);
+
+    const state = useCpuStore.getState();
+    expect(state.isAssembled).toBe(true);
+    expect(state.memory[0x0800]).toBe(0x3e);
+    expect(state.memory[0x2050]).toBe(0x42);
+    expect(state.memory[0x2051]).toBe(0x99);
+    expect(state.initialMemorySnapshot).toBeDefined();
+    expect(state.initialMemorySnapshot![0x2050]).toBe(0x42);
+    expect(state.configuredMemoryOverrides[0x2050]).toBe(0x42);
+    expect(state.configuredMemoryOverrides[0x2051]).toBe(0x99);
+
+    // Resetting should restore the overrides
+    useCpuStore.getState().writeMemoryByte(0x2050, 0xff);
+    expect(useCpuStore.getState().memory[0x2050]).toBe(0xff);
+
+    useCpuStore.getState().reset();
+    expect(useCpuStore.getState().memory[0x2050]).toBe(0x42);
+  });
+
+  it('useCpuStore applyMemorySetup updates memory and initial snapshot', () => {
+    const bytes = new Uint8Array([0x00, 0x76]); // NOP; HLT
+    useCpuStore.getState().loadProgram(bytes, 0x0000);
+
+    useCpuStore.getState().applyMemorySetup({ 0x3000: 0x7a, 0x3001: 0x0b });
+    const state = useCpuStore.getState();
+    expect(state.memory[0x3000]).toBe(0x7a);
+    expect(state.memory[0x3001]).toBe(0x0b);
+    expect(state.initialMemorySnapshot![0x3000]).toBe(0x7a);
+    expect(state.configuredMemoryOverrides[0x3000]).toBe(0x7a);
+  });
+
+  it('Executes LDA, CMP, JNC, STA program properly storing maximum value at 2002H', () => {
+    const code = `
+      ORG 500
+      LDA 2000H
+      MOV B,A
+      LDA 2001H
+      CMP B
+      JNC STOREA
+      MOV A,B
+      STOREA : STA 2002H
+      HLT
+    `;
+
+    const res = assemble(code);
+    expect(res.success).toBe(true);
+    expect(res.bytes).toBeDefined();
+
+    // Test Case 1: [2000H] = 50H, [2001H] = 20H -> Max should be 50H at 2002H
+    const overrides1 = { 0x2000: 0x50, 0x2001: 0x20, 0x2002: 0x00 };
+    useCpuStore.getState().loadProgram(
+      res.bytes!,
+      res.startAddress ?? 500,
+      res.addressMap,
+      res.symbols,
+      res.placedChunks,
+      overrides1
+    );
+
+    // Step until halted
+    let steps = 0;
+    while (!useCpuStore.getState().halted && steps < 50) {
+      useCpuStore.getState().stepOnce();
+      steps++;
+    }
+
+    expect(useCpuStore.getState().halted).toBe(true);
+    expect(useCpuStore.getState().memory[0x2002]).toBe(0x50);
+    expect(useCpuStore.getState().touchedMemory.has(0x2002)).toBe(true);
+
+    // Test Case 2: [2000H] = 10H, [2001H] = 45H -> Max should be 45H at 2002H
+    const overrides2 = { 0x2000: 0x10, 0x2001: 0x45, 0x2002: 0x00 };
+    useCpuStore.getState().loadProgram(
+      res.bytes!,
+      res.startAddress ?? 500,
+      res.addressMap,
+      res.symbols,
+      res.placedChunks,
+      overrides2
+    );
+
+    steps = 0;
+    while (!useCpuStore.getState().halted && steps < 50) {
+      useCpuStore.getState().stepOnce();
+      steps++;
+    }
+
+    expect(useCpuStore.getState().halted).toBe(true);
+    expect(useCpuStore.getState().memory[0x2002]).toBe(0x45);
+    expect(useCpuStore.getState().touchedMemory.has(0x2002)).toBe(true);
+  });
+
+  it('useCpuStore setSp updates SP and detects stack collision with program memory', () => {
+    const code = `
+      ORG 0800H
+      PUSH B
+      HLT
+    `;
+    const res = assemble(code);
+    expect(res.success).toBe(true);
+
+    useCpuStore.getState().loadProgram(
+      res.bytes!,
+      res.startAddress ?? 0x0800,
+      res.addressMap,
+      res.symbols,
+      res.placedChunks
+    );
+
+    // Custom SP at 0x0802: PUSH B would write to 0x0801 and 0x0800 (program code)
+    useCpuStore.getState().setSp(0x0802);
+    expect(useCpuStore.getState().sp).toBe(0x0802);
+
+    const ok = useCpuStore.getState().stepOnce();
+    expect(ok).toBe(false);
+    expect(useCpuStore.getState().halted).toBe(true);
+  });
+
+  it('useFilesStore keeps openTabIds and activeTabId consistent across open, close, and delete', () => {
+    const store = useFilesStore.getState();
+    const id1 = store.createFile('one.asm', 'NOP');
+    const id2 = store.createFile('two.asm', 'HLT');
+
+    expect(useFilesStore.getState().openTabIds).toContain(id1);
+    expect(useFilesStore.getState().openTabIds).toContain(id2);
+    expect(useFilesStore.getState().activeTabId).toBe(id2);
+
+    // Closing tab removes from openTabIds without deleting file, and activates adjacent tab
+    store.closeTab(id2);
+    expect(useFilesStore.getState().openTabIds).not.toContain(id2);
+    expect(useFilesStore.getState().files[id2]).toBeDefined();
+    expect(useFilesStore.getState().activeTabId).toBe(id1);
+
+    // Opening a closed file via setActiveTab re-adds it to openTabIds
+    store.setActiveTab(id2);
+    expect(useFilesStore.getState().openTabIds).toContain(id2);
+    expect(useFilesStore.getState().activeTabId).toBe(id2);
+
+    // Deleting file removes it from both files and openTabIds
+    store.deleteFile(id2);
+    expect(useFilesStore.getState().files[id2]).toBeUndefined();
+    expect(useFilesStore.getState().openTabIds).not.toContain(id2);
+    store.deleteFile(id1);
+  });
+});

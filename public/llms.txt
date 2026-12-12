@@ -1,0 +1,18 @@
+# CodeAsem — Intel 8085 Microprocessor IDE & Simulator
+
+> Browser-based Intel 8085 assembly IDE, 2-pass assembler, and deterministic hardware simulator built by Vivek Khasiya.
+
+## Primary Pages
+- `/` — CodeAsem overview, architecture, capabilities, and launch entry
+- `/playground` — Interactive 8085 IDE & Simulator workspace
+
+## Core Capabilities
+- **2-Pass 8085 Assembler**: Supports labels, `ORG`, `EQU`, `DB`, `DW`, `DS`, hex/decimal/binary literals, and 3-column code formatting (`Ctrl + Alt + F`).
+- **256-Opcode Execution Engine**: Supports single-step (`F10`), continuous run (`F5`) at `2 Hz`, `20 Hz`, or `100 Hz`, pause, and reset (`Ctrl + R`).
+- **CPU Registers, Flags & Stack**: Live `A`, `B`, `C`, `D`, `E`, `H`, `L`, `PC`, `SP`, and `S`, `Z`, `AC`, `P`, `CY` flags, user-editable `SP` (`0000H`–`FFFFH`), and runtime stack-to-program-memory collision detection.
+- **64 KB Memory & 256 I/O Ports**: Full `0000H`–`FFFFH` hex/decimal memory inspector, pre-execution data setup, before/after Snapshot diffing, and dynamic `00H`–`FFH` I/O port binding with floating output screens.
+- **Built-In Manual**: Interactive instruction reference, keyboard shortcuts, and step-by-step walkthrough.
+
+## Creator
+- **Name**: Vivek Khasiya
+- **LinkedIn**: https://www.linkedin.com/in/vivek-khasiya-0aa6b1305/

@@ -1,26 +1,185 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+  /* Radius scale - Crisp Modern IDE (Slightly less rounded) */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  /* CRT Monitor Solid Green Text Token */
+  --crt-text: #00ff66;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Spacing scale (kept outside @theme so Tailwind max-w-* utilities are not overridden) */
+  --spacing-xs: 0.25rem;
+  --spacing-sm: 0.5rem;
+  --spacing-md: 1rem;
+  --spacing-lg: 1.5rem;
+  --spacing-xl: 2rem;
+
+  /* Light Theme - Clean Light */
+  --bg-base: #f5f5f5;
+  --bg-panel: #ffffff;
+  --bg-panel-raised: #f0f0f0;
+  --bg-panel-hover: #e5e5e5;
+
+  --border-default: #e0e0e0;
+  --border-subtle: #eeeeee;
+  --border-strong: #cccccc;
+
+  --text-primary: #262626;
+  --text-secondary: #525252;
+  --text-muted: #666666;
+
+  /* Accent System - Green Palette */
+  --accent: #2cbb5d;
+  --accent-hover: #26a653;
+  --accent-surface: #eaf8ef;
+  --accent-text: #23964a;
+
+  /* Status Solid Chips */
+  --chip-indigo-bg: #1890ff;
+  --chip-indigo-text: #ffffff;
+  --chip-emerald-bg: #2cbb5d;
+  --chip-emerald-text: #ffffff;
+  --chip-amber-bg: #2cbb5d;
+  --chip-amber-text: #ffffff;
+  --chip-purple-bg: #1890ff;
+  --chip-purple-text: #ffffff;
+  --chip-rose-bg: #ef4743;
+  --chip-rose-text: #ffffff;
+
+  /* Syntax Highlight Colors - Light Theme */
+  --syntax-label: #2cbb5d;
+  --syntax-opcode: #0088cc;
+  --syntax-register: #23964a;
+  --syntax-comment: #8c8c8c;
+  --syntax-special: #009688;
+  --syntax-directive-boundary: #ef4743;
+  --syntax-number: #23964a;
+  --syntax-string: #2cbb5d;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+.dark {
+  /* Dark Theme - Exact Grayish Black */
+  --bg-base: #1a1a1a;
+  --bg-panel: #262626;
+  --bg-panel-raised: #2f2f2f;
+  --bg-panel-hover: #383838;
+
+  --border-default: #383838;
+  --border-subtle: #2e2e2e;
+  --border-strong: #484848;
+
+  --text-primary: #eff2f6;
+  --text-secondary: #a8a8a8;
+  --text-muted: #8a8a8a;
+
+  /* Accent System - Clean Emerald / LeetCode Green */
+  --accent: #2cbb5d;
+  --accent-hover: #34d36f;
+  --accent-surface: rgba(44, 187, 93, 0.14);
+  --accent-text: #2cbb5d;
+
+  /* Status Solid Chips */
+  --chip-indigo-bg: #38bdf8;
+  --chip-indigo-text: #ffffff;
+  --chip-emerald-bg: #2cbb5d;
+  --chip-emerald-text: #ffffff;
+  --chip-amber-bg: #2cbb5d;
+  --chip-amber-text: #ffffff;
+  --chip-purple-bg: #38bdf8;
+  --chip-purple-text: #ffffff;
+  --chip-rose-bg: #ef4743;
+  --chip-rose-text: #ffffff;
+
+  /* Syntax Highlight Colors - Dark Theme */
+  --syntax-label: #2cbb5d;
+  --syntax-opcode: #38bdf8;
+  --syntax-register: #2cbb5d;
+  --syntax-comment: #737373;
+  --syntax-special: #2dd4bf;
+  --syntax-directive-boundary: #f87171;
+  --syntax-number: #2cbb5d;
+  --syntax-string: #4ade80;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* Base resets & styled inner scrollbars */
+html, body {
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  overflow-x: clip;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+}
+
+/* Global Button & Interactive Element Micro-Interactions */
+button {
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, transform 0.12s ease;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Subtle professional inner inset shadow on hover & pressed illusion */
+button:hover:not(:disabled) {
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25), 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+button:active:not(:disabled) {
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.4);
+  transform: translateY(0.5px);
+}
+
+/* Custom inner scrollbar styling */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-panel);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* Hide scrollbars while keeping horizontal/vertical scroll functional */
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
 }

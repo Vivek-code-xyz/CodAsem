@@ -91,7 +91,6 @@ npx tsc --noEmit
 npm run lint
 ```
 
-Open `http://localhost:3000` for the landing page, or `http://localhost:3000/playground` for the IDE.
 
 ---
 

@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import Image from 'next/image';
 import { CodeAsemLogo } from '@/components/ui/CodeAsemLogo';
+import { HeroSimulatorPreview } from '@/components/ui/HeroSimulatorPreview';
 import {
   ArrowRight,
   Cpu,
@@ -157,18 +157,9 @@ export default function LandingPage() {
             </div>
           </div>
 
-          {/* Framed Live Product Screenshot */}
-          <div className="max-w-6xl mx-auto mt-16">
-            <div className="rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-panel)] p-2 shadow-2xl">
-              <Image
-                src="/manual/05-run-output.png"
-                alt="CodeAsem 8085 IDE workspace showing editor, registers, snapshot, and port output"
-                width={1024}
-                height={576}
-                priority
-                className="w-full h-auto rounded-[var(--radius-sm)] block"
-              />
-            </div>
+          {/* Interactive Live 8085 Simulator Preview */}
+          <div className="max-w-5xl mx-auto mt-16">
+            <HeroSimulatorPreview />
           </div>
         </section>
 

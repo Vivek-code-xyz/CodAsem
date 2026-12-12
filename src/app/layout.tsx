@@ -74,6 +74,9 @@ export const metadata: Metadata = {
       "max-video-preview": -1,
     },
   },
+  verification: {
+    google: "NKIOZqfgRAveNdrFiEGTYkD1XFevd8Sh6RT4qAV3-wI",
+  },
 };
 
 export default function RootLayout({

@@ -1,6 +1,6 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import { CodeAsemLogo } from '@/components/ui/CodeAsemLogo';
-import { HeroSimulatorPreview } from '@/components/ui/HeroSimulatorPreview';
 import {
   ArrowRight,
   Cpu,
@@ -120,46 +120,72 @@ export default function LandingPage() {
       </header>
 
       <main>
-        {/* Hero Section with Subtle Emerald Spotlight */}
+        {/* Full-Bleed Hero with 8085 Hardware Background */}
         <section
           id="overview"
-          className="relative pt-20 pb-24 px-6 overflow-hidden"
-          style={{
-            backgroundImage:
-              'radial-gradient(ellipse 65% 45% at 50% 0%, var(--accent-surface), transparent 72%)',
-          }}
+          className="relative min-h-[max(600px,calc(100vh-4.5rem))] flex items-center py-20 px-6 overflow-hidden"
         >
-          <div className="max-w-5xl mx-auto text-center space-y-7">
-            <h1 className="text-5xl sm:text-7xl font-semibold tracking-tight text-[var(--text-primary)] leading-[1.04] max-w-4xl mx-auto">
-              Write, assemble, and debug 8085.
-            </h1>
+          {/* Pure Full-Bleed Background Image (No Box / No Card) */}
+          <Image
+            src="/images/hero-bg.jpg"
+            alt=""
+            fill
+            priority
+            quality={95}
+            sizes="100vw"
+            aria-hidden="true"
+            className="object-cover object-[70%_center] lg:object-center select-none pointer-events-none"
+          />
 
-            <p className="text-lg sm:text-xl text-[var(--text-secondary)] max-w-2xl mx-auto leading-relaxed">
-              CodeAsem is a browser-based Intel 8085 microprocessor IDE with a 2-pass assembler,
-              live register and flag inspection, 64 KB memory map, and dynamic I/O ports.
-            </p>
+          {/* Directional Contrast Scrim (Left Typography Legibility) */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              background:
+                'linear-gradient(90deg, rgba(26,26,26,0.94) 0%, rgba(26,26,26,0.78) 42%, rgba(26,26,26,0.28) 78%, rgba(26,26,26,0.45) 100%)',
+            }}
+          />
 
-            <div className="flex flex-wrap items-center justify-center gap-3.5 pt-2">
-              <Link
-                href="/playground"
-                className="px-7 py-3.5 rounded-[var(--radius-sm)] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-base font-semibold transition-colors flex items-center gap-2"
-              >
-                <span>Launch CodeAsem IDE</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
+          {/* Vertical Edge Dissolve into Base Surface */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(26,26,26,0.55) 0%, rgba(26,26,26,0) 24%, rgba(26,26,26,0) 72%, var(--bg-base) 100%)',
+            }}
+          />
 
-              <a
-                href="#features"
-                className="px-7 py-3.5 rounded-[var(--radius-sm)] bg-[var(--bg-panel)] hover:bg-[var(--bg-panel-raised)] border border-[var(--border-default)] text-[var(--text-primary)] text-base font-medium transition-colors"
-              >
-                Explore features
-              </a>
+          {/* Hero Copy & Actions */}
+          <div className="relative z-10 max-w-6xl mx-auto w-full">
+            <div className="max-w-2xl space-y-6">
+              <h1 className="text-5xl sm:text-6xl lg:text-7xl font-semibold tracking-tight text-[var(--text-primary)] leading-[1.04]">
+                Write, assemble, and debug 8085.
+              </h1>
+
+              <p className="text-lg sm:text-xl text-[var(--text-secondary)] max-w-xl leading-relaxed">
+                CodeAsem is a browser-based Intel 8085 microprocessor IDE with a 2-pass assembler,
+                live register and flag inspection, 64 KB memory map, and dynamic I/O ports.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-3.5 pt-2">
+                <Link
+                  href="/playground"
+                  className="px-7 py-3.5 rounded-[var(--radius-sm)] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-base font-semibold transition-colors flex items-center gap-2 focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2"
+                >
+                  <span>Launch CodeAsem IDE</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+
+                <a
+                  href="#features"
+                  className="px-7 py-3.5 rounded-[var(--radius-sm)] bg-[var(--bg-panel)]/90 hover:bg-[var(--bg-panel-raised)] border border-[var(--border-strong)] text-[var(--text-primary)] text-base font-medium transition-colors backdrop-blur-sm focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2"
+                >
+                  Explore features
+                </a>
+              </div>
             </div>
-          </div>
-
-          {/* Interactive Live 8085 Simulator Preview */}
-          <div className="max-w-5xl mx-auto mt-16">
-            <HeroSimulatorPreview />
           </div>
         </section>
 

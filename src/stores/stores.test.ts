@@ -206,4 +206,44 @@ describe('Store Actions & State Tests', () => {
     expect(useFilesStore.getState().openTabIds).not.toContain(id2);
     store.deleteFile(id1);
   });
+
+  it('Executes multiplication loop ORG 500 / MVI B,4H / MVI C,5H / XRA A / LOOP: ADD C / DCR B / JNZ LOOP / STA 2050H / HLT / END', () => {
+    const code = `
+       ORG 500
+       MVI B,4H
+       MVI C,5H
+       XRA A
+
+LOOP:  ADD C
+       DCR B
+       JNZ LOOP
+       STA 2050H
+       HLT
+       END
+    `;
+    const res = assemble(code);
+    expect(res.errors).toEqual([]);
+    expect(res.success).toBe(true);
+
+    useCpuStore.getState().loadProgram(
+      res.bytes!,
+      res.startAddress ?? 500,
+      res.addressMap,
+      res.symbols,
+      res.placedChunks
+    );
+
+    let steps = 0;
+    while (!useCpuStore.getState().halted && steps < 100) {
+      useCpuStore.getState().stepOnce();
+      steps++;
+    }
+
+    const s = useCpuStore.getState();
+    expect(s.halted).toBe(true);
+    expect(s.registers.A).toBe(20); // 4 * 5 = 20 (0x14)
+    expect(s.registers.B).toBe(0);
+    expect(s.registers.C).toBe(5);
+    expect(s.memory[0x2050]).toBe(20);
+  });
 });

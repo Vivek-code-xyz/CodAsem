@@ -77,7 +77,12 @@ function buildInitialMemoryValues(
   });
 
   const checkOpcodesWithAddresses = [0x3a, 0x32, 0x2a, 0x22, 0x21, 0x01, 0x11];
-  seenAddresses.forEach((addr) => {
+  const instructionStartAddrs =
+    pendingAssembleResult.placedChunks && pendingAssembleResult.placedChunks.length > 0
+      ? pendingAssembleResult.placedChunks.map((c) => c.address & 0xffff)
+      : Array.from(seenAddresses);
+
+  instructionStartAddrs.forEach((addr) => {
     if (checkOpcodesWithAddresses.includes(buffer[addr] ?? 0)) {
       const low = buffer[(addr + 1) & 0xffff] ?? 0;
       const high = buffer[(addr + 2) & 0xffff] ?? 0;
@@ -91,7 +96,9 @@ function buildInitialMemoryValues(
 
   if (pendingAssembleResult.symbols) {
     Object.values(pendingAssembleResult.symbols).forEach((symAddr) => {
-      initialVals[symAddr] = currentCpuMemory[symAddr] ?? initialVals[symAddr] ?? 0x00;
+      if (initialVals[symAddr] === undefined) {
+        initialVals[symAddr] = currentCpuMemory[symAddr] ?? 0x00;
+      }
       seenAddresses.add(symAddr);
     });
   }
@@ -212,6 +219,7 @@ function MemorySetupModalContent({
     ];
 
     rows.forEach((r) => {
+      if (r.label === 'Operand / Data') return;
       const op = buffer[r.address];
       const match = checkOpcodesWithAddresses.find((item) => item.op === op);
       if (match) {

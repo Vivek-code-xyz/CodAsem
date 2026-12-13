@@ -36,31 +36,14 @@ export function AssemblyEditor({ onMountExecutingLineRef }: AssemblyEditorProps)
     if (!editorRef.current || !monacoRef.current) return;
     const currentEditor = editorRef.current;
 
-    if (lineNumber === null) {
-      decorationsRef.current = currentEditor.deltaDecorations(
-        decorationsRef.current,
-        []
-      );
-    } else {
-      decorationsRef.current = currentEditor.deltaDecorations(
-        decorationsRef.current,
-        [
-          {
-            range: new monacoRef.current.Range(
-              lineNumber,
-              1,
-              lineNumber,
-              1
-            ),
-            options: {
-              isWholeLine: true,
-              className: 'bg-[var(--syntax-opcode)]/20 border-l-4 border-[var(--syntax-opcode)]',
-              glyphMarginClassName: 'bg-[var(--syntax-opcode)] rounded-[var(--radius-sm)] w-2 h-2 mt-1',
-            },
-          },
-        ]
-      );
-      currentEditor.revealLineInCenter(lineNumber);
+    decorationsRef.current = currentEditor.deltaDecorations(
+      decorationsRef.current,
+      []
+    );
+
+    if (lineNumber !== null) {
+      currentEditor.setPosition({ lineNumber, column: 1 });
+      currentEditor.revealLineInCenterIfOutsideViewport(lineNumber);
     }
   }, []);
 
@@ -250,6 +233,13 @@ export function AssemblyEditor({ onMountExecutingLineRef }: AssemblyEditorProps)
 
     if (newVal !== activeFile?.content) {
       updateFileContent(activeTabId, newVal);
+      const cpuState = useCpuStore.getState();
+      if (cpuState.isRunning) {
+        cpuState.pause();
+      }
+      if (cpuState.isAssembled) {
+        cpuState.setIsAssembled(false);
+      }
     }
 
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
@@ -285,7 +275,7 @@ export function AssemblyEditor({ onMountExecutingLineRef }: AssemblyEditorProps)
           automaticLayout: true,
           minimap: { enabled: false },
           scrollBeyondLastLine: false,
-          glyphMargin: true,
+          glyphMargin: false,
           lineNumbersMinChars: 3,
           padding: { top: 9, bottom: 9 },
           suggestOnTriggerCharacters: true,

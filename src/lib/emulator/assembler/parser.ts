@@ -275,7 +275,9 @@ export function parseAssembly(sourceText: string): ParseResult {
             totalBytes += isDW ? 2 : 1;
           }
         }
-        currentAddress += Math.max(1, totalBytes);
+        // An empty DB/DW directive emits no bytes. Advancing here would make
+        // every following label disagree with the bytes emitted in pass two.
+        currentAddress += totalBytes;
       }
       continue;
     }
@@ -493,4 +495,3 @@ export function parseAssembly(sourceText: string): ParseResult {
     errors,
   };
 }
-

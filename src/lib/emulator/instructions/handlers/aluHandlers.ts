@@ -59,8 +59,8 @@ function executeAluCore(
     case 'ANI': {
       rawResult = acc & operandVal;
       carryOut = false;
-      // In 8085, ANA/ANI sets AC to 1 (or (acc|operandVal) & 0x08)
-      auxCarryOut = ((acc | operandVal) & 0x08) !== 0;
+      // The 8085 defines ANA/ANI as setting AC and clearing CY.
+      auxCarryOut = true;
       break;
     }
     case 'XRA':

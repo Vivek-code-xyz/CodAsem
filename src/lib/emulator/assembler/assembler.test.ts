@@ -182,6 +182,16 @@ describe('8085 Assembler Tests', () => {
     expect(Array.from(res.bytes!)).toEqual([0x48, 0x45, 0x4c, 0x4c, 0x4f]);
   });
 
+  it('does not advance labels for an empty DB directive', () => {
+    const res = assemble(`
+      DB
+      NEXT: HLT
+    `);
+    expect(res.success).toBe(true);
+    expect(res.symbols?.NEXT).toBe(0);
+    expect(res.addressMap?.[0]?.address).toBe(0);
+  });
+
   it('Numeric operands out of range produce clear syntax errors', () => {
     const code = `
       MVI A, 999
@@ -301,4 +311,3 @@ start:  mvi a, 05h  ; initialize accumulator with 5
     expect(res.errors).toHaveLength(0);
   });
 });
-

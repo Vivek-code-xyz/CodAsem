@@ -79,6 +79,19 @@ describe('8085 Instruction Engine Execution Tests', () => {
     expect(state.flags.Z).toBe(true);
   });
 
+  it('ANA always sets AC and clears CY on the 8085', () => {
+    let state = createInitialCpuState();
+    state.registers.A = 0x01;
+    state.registers.B = 0x01;
+    state.flags.CY = true;
+
+    state = executeInstruction(state, getDefByOpcode(0xa0), [{ kind: 'reg8', reg8: 'B' }]);
+
+    expect(state.registers.A).toBe(0x01);
+    expect(state.flags.AC).toBe(true);
+    expect(state.flags.CY).toBe(false);
+  });
+
   it('Increment/Decrement & DAD', () => {
     let state = createInitialCpuState();
     state.registers.C = 0xff;

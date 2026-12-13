@@ -93,6 +93,34 @@ describe('Store Actions & State Tests', () => {
     expect(state.configuredMemoryOverrides[0x3000]).toBe(0x7a);
   });
 
+  it('clears bytes from the prior program without clearing unrelated data on reassembly', () => {
+    const store = useCpuStore.getState();
+    store.loadProgram(new Uint8Array([0x3e, 0x42, 0x76]), 0x0800);
+    store.applyMemorySetup({ 0x2000: 0x99 });
+
+    useCpuStore.getState().loadProgram(new Uint8Array([0x76]), 0x0800);
+    const state = useCpuStore.getState();
+    expect(state.memory[0x0800]).toBe(0x76);
+    expect(state.memory[0x0801]).toBe(0x00);
+    expect(state.memory[0x0802]).toBe(0x00);
+    expect(state.memory[0x2000]).toBe(0x99);
+  });
+
+  it('does not reject an untaken conditional return at an empty stack', () => {
+    const res = assemble(`
+      ORG 0800H
+      RZ
+      HLT
+    `);
+    expect(res.success).toBe(true);
+    useCpuStore.getState().loadProgram(res.bytes!, res.startAddress!, res.addressMap, res.symbols, res.placedChunks);
+    useCpuStore.getState().setSp(0xffff);
+
+    expect(useCpuStore.getState().stepOnce()).toBe(true);
+    expect(useCpuStore.getState().pc).toBe(0x0801);
+    expect(useCpuStore.getState().halted).toBe(false);
+  });
+
   it('Executes LDA, CMP, JNC, STA program properly storing maximum value at 2002H', () => {
     const code = `
       ORG 500

@@ -66,6 +66,20 @@ interface CpuStoreState extends CpuState {
 
 let runTimerHandle: NodeJS.Timeout | null = null;
 
+function conditionalStackOperationWillExecute(mnemonic: string, flags: CpuState['flags']): boolean {
+  switch (mnemonic) {
+    case 'CNZ': case 'RNZ': return !flags.Z;
+    case 'CZ': case 'RZ': return flags.Z;
+    case 'CNC': case 'RNC': return !flags.CY;
+    case 'CC': case 'RC': return flags.CY;
+    case 'CPO': case 'RPO': return !flags.P;
+    case 'CPE': case 'RPE': return flags.P;
+    case 'CP': case 'RP': return !flags.S;
+    case 'CM': case 'RM': return flags.S;
+    default: return true;
+  }
+}
+
 export const useCpuStore = create<CpuStoreState>((set, get) => ({
   ...createInitialCpuState(),
   loadedBytes: null,
@@ -87,6 +101,20 @@ export const useCpuStore = create<CpuStoreState>((set, get) => ({
     set((state) => {
       const newMemory = new Uint8Array(state.memory);
       const start = startAddress & 0xffff;
+
+      // Keep user data, but remove the previously loaded program first. Without
+      // this, assembling a shorter/repositioned program can execute stale bytes.
+      if (state.placedChunks.length > 0) {
+        state.placedChunks.forEach((chunk) => {
+          chunk.bytes.forEach((_, idx) => {
+            newMemory[(chunk.address + idx) & 0xffff] = 0;
+          });
+        });
+      } else if (state.loadedBytes) {
+        state.loadedBytes.forEach((_, idx) => {
+          newMemory[(state.startAddress + idx) & 0xffff] = 0;
+        });
+      }
 
       if (placedChunks && placedChunks.length > 0) {
         placedChunks.forEach((chunk) => {
@@ -278,7 +306,8 @@ export const useCpuStore = create<CpuStoreState>((set, get) => ({
     }
 
     // Check for POP / RET stack underflow
-    if (['POP', 'RET', 'RZ', 'RNZ', 'RC', 'RNC', 'RPO', 'RPE', 'RP', 'RM'].includes(def.mnemonic)) {
+    const conditionalStackOperation = conditionalStackOperationWillExecute(def.mnemonic, state.flags);
+    if (['POP', 'RET', 'RZ', 'RNZ', 'RC', 'RNC', 'RPO', 'RPE', 'RP', 'RM'].includes(def.mnemonic) && conditionalStackOperation) {
       if (state.sp >= 0xffff) {
         const entry = state.addressMap.find((m) => m.address === currentPc);
         useErrorLogStore.getState().addEntries([
@@ -295,7 +324,7 @@ export const useCpuStore = create<CpuStoreState>((set, get) => ({
     }
 
     // Check for PUSH / CALL / RST stack overflow & program memory collision
-    if (['PUSH', 'CALL', 'CNZ', 'CZ', 'CNC', 'CC', 'CPO', 'CPE', 'CP', 'CM', 'RST'].includes(def.mnemonic)) {
+    if (['PUSH', 'CALL', 'CNZ', 'CZ', 'CNC', 'CC', 'CPO', 'CPE', 'CP', 'CM', 'RST'].includes(def.mnemonic) && conditionalStackOperation) {
       if (state.sp < 0x0002) {
         const entry = state.addressMap.find((m) => m.address === currentPc);
         useErrorLogStore.getState().addEntries([

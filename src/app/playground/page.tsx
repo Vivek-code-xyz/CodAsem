@@ -17,6 +17,7 @@ import { useFilesStore } from '@/stores/filesStore';
 import { useUIStore } from '@/stores/uiStore';
 
 import { useCpuStore } from '@/stores/cpuStore';
+import { useErrorLogStore } from '@/stores/errorLogStore';
 import { assembleAndOpenSetup } from '@/features/execution/ExecutionControls';
 import { saveFileStorage } from '@/lib/storage/fileStorage';
 import { ManualModal } from '@/components/ui/ManualModal';
@@ -120,6 +121,12 @@ export default function Home() {
   useEffect(() => {
     hydrateFilesStore();
   }, [hydrateFilesStore]);
+
+  // Keep per-file Console, Snapshot, and CPU state isolated per active tab
+  useEffect(() => {
+    useErrorLogStore.getState().setActiveFile(activeTabId);
+    useCpuStore.getState().setActiveFile(activeTabId);
+  }, [activeTabId]);
 
   const persistLatestLayout = useCallback(() => {
     if (typeof window === 'undefined') return;

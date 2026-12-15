@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { useCpuStore } from './cpuStore';
 import { usePortsStore } from './portsStore';
 import { useFilesStore } from './filesStore';
+import { useErrorLogStore } from './errorLogStore';
 import { useMemoryUiStore } from '@/features/memory/memoryUiStore';
 import { assemble } from '@/lib/emulator/assembler';
 
@@ -273,5 +274,61 @@ LOOP:  ADD C
     expect(s.registers.B).toBe(0);
     expect(s.registers.C).toBe(5);
     expect(s.memory[0x2050]).toBe(20);
+  });
+
+  it('Isolates console errors per file and switches entries with activeFileId', () => {
+    const errStore = useErrorLogStore.getState();
+    errStore.setActiveFile('file-a');
+    errStore.clear();
+    errStore.addEntries([{ severity: 'error', message: 'Error in File A', line: 2, source: 'assembler' }]);
+    expect(useErrorLogStore.getState().entries).toHaveLength(1);
+
+    errStore.setActiveFile('file-b');
+    expect(useErrorLogStore.getState().entries).toHaveLength(0);
+    errStore.addEntries([{ severity: 'info', message: 'Info in File B', source: 'runtime' }]);
+    expect(useErrorLogStore.getState().entries).toHaveLength(1);
+    expect(useErrorLogStore.getState().entries[0]?.message).toBe('Info in File B');
+
+    errStore.setActiveFile('file-a');
+    expect(useErrorLogStore.getState().entries).toHaveLength(1);
+    expect(useErrorLogStore.getState().entries[0]?.message).toBe('Error in File A');
+  });
+
+  it('Isolates post-execution snapshots per file while keeping single shared 64KB RAM consistent', () => {
+    const cpu = useCpuStore.getState();
+    cpu.setActiveFile('prog-1');
+    const res1 = assemble('ORG 0800H\nMVI A, 33H\nSTA 2100H\nHLT');
+    expect(res1.success).toBe(true);
+    useCpuStore.getState().loadProgram(res1.bytes!, res1.startAddress!, res1.addressMap, res1.symbols, res1.placedChunks);
+    while (!useCpuStore.getState().halted) useCpuStore.getState().stepOnce();
+
+    expect(useCpuStore.getState().registers.A).toBe(0x33);
+    expect(useCpuStore.getState().memory[0x2100]).toBe(0x33);
+
+    // Switch to prog-2: registers/snapshot reset cleanly, but shared RAM retains 0x2100 = 0x33
+    useCpuStore.getState().setActiveFile('prog-2');
+    expect(useCpuStore.getState().isAssembled).toBe(false);
+    expect(useCpuStore.getState().registers.A).toBe(0);
+    expect(useCpuStore.getState().touchedMemory.size).toBe(0);
+    expect(useCpuStore.getState().memory[0x2100]).toBe(0x33);
+
+    // Switch back to prog-1: snapshot restores A = 0x33 and touchedMemory
+    useCpuStore.getState().setActiveFile('prog-1');
+    expect(useCpuStore.getState().isAssembled).toBe(true);
+    expect(useCpuStore.getState().registers.A).toBe(0x33);
+    expect(useCpuStore.getState().touchedMemory.has(0x2100)).toBe(true);
+  });
+
+  it('Automatically opens port popup screen when OUT executes', () => {
+    usePortsStore.getState().setScreenVisible(0x05, false);
+    const res = assemble('ORG 0800H\nMVI A, 41H\nOUT 05H\nHLT');
+    expect(res.success).toBe(true);
+    useCpuStore.getState().setActiveFile('out-test');
+    useCpuStore.getState().loadProgram(res.bytes!, res.startAddress!, res.addressMap, res.symbols, res.placedChunks);
+    while (!useCpuStore.getState().halted) useCpuStore.getState().stepOnce();
+
+    const port5 = usePortsStore.getState().ports[0x05];
+    expect(port5?.isVisible).toBe(true);
+    expect(port5?.outputLines[0]).toContain('0x41');
   });
 });

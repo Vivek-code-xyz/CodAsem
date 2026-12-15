@@ -16,7 +16,60 @@ export interface PlacedChunk {
   bytes: number[];
 }
 
+export interface CustomMemoryRow {
+  address: number;
+  label: string;
+}
+
+export interface FileMemorySetup {
+  overrides: Record<number, number>;
+  customRows: CustomMemoryRow[];
+}
+
+export interface FileExecutionSnapshot {
+  registers: CpuState['registers'];
+  flags: CpuState['flags'];
+  pc: number;
+  sp: number;
+  halted: boolean;
+  memory: Uint8Array;
+  loadedBytes: Uint8Array | null;
+  placedChunks: PlacedChunk[];
+  startAddress: number;
+  addressMap: AddressMapEntry[];
+  symbols: Record<string, number>;
+  isAssembled: boolean;
+  touchedMemory: Set<number>;
+  initialMemorySnapshot: Uint8Array | null;
+  configuredMemoryOverrides: Record<number, number>;
+}
+
+const DEFAULT_FILE_KEY = '__global__';
+
+function buildSnapshotFromState(state: CpuStoreState): FileExecutionSnapshot {
+  return {
+    registers: { ...state.registers },
+    flags: { ...state.flags },
+    pc: state.pc,
+    sp: state.sp,
+    halted: state.halted,
+    memory: new Uint8Array(state.memory),
+    loadedBytes: state.loadedBytes ? new Uint8Array(state.loadedBytes) : null,
+    placedChunks: state.placedChunks,
+    startAddress: state.startAddress,
+    addressMap: state.addressMap,
+    symbols: state.symbols,
+    isAssembled: state.isAssembled,
+    touchedMemory: new Set(state.touchedMemory),
+    initialMemorySnapshot: state.initialMemorySnapshot ? new Uint8Array(state.initialMemorySnapshot) : null,
+    configuredMemoryOverrides: { ...state.configuredMemoryOverrides },
+  };
+}
+
 interface CpuStoreState extends CpuState {
+  activeFileId: string;
+  snapshotsByFile: Record<string, FileExecutionSnapshot>;
+  memorySetupByFile: Record<string, FileMemorySetup>;
   loadedBytes: Uint8Array | null;
   placedChunks: PlacedChunk[];
   startAddress: number;
@@ -31,6 +84,12 @@ interface CpuStoreState extends CpuState {
   executingLineCallback: ((line: number | null) => void) | null;
 
   // Actions
+  /** Switch active file context, isolating snapshots & CPU state per file */
+  setActiveFile: (fileId: string | null) => void;
+  /** Persist pre-execution overrides & custom rows for a specific file */
+  saveMemorySetupForFile: (fileId: string, overrides: Record<number, number>, customRows: CustomMemoryRow[]) => void;
+  /** Remove stored snapshots & memory setup when a file is deleted */
+  removeFileState: (fileId: string) => void;
   /** Load assembled program bytes into CPU memory and setup address mapping */
   loadProgram: (
     bytes: Uint8Array,
@@ -82,6 +141,9 @@ function conditionalStackOperationWillExecute(mnemonic: string, flags: CpuState[
 
 export const useCpuStore = create<CpuStoreState>((set, get) => ({
   ...createInitialCpuState(),
+  activeFileId: DEFAULT_FILE_KEY,
+  snapshotsByFile: {},
+  memorySetupByFile: {},
   loadedBytes: null,
   placedChunks: [],
   startAddress: 0x0000,
@@ -94,6 +156,94 @@ export const useCpuStore = create<CpuStoreState>((set, get) => ({
   initialMemorySnapshot: null,
   configuredMemoryOverrides: {},
   executingLineCallback: null,
+
+  setActiveFile: (fileId) => {
+    const nextKey = fileId || DEFAULT_FILE_KEY;
+    if (get().activeFileId === nextKey) return;
+
+    if (runTimerHandle) {
+      clearInterval(runTimerHandle);
+      runTimerHandle = null;
+    }
+
+    set((state) => {
+      const updatedSnapshots = { ...state.snapshotsByFile };
+      if (state.isAssembled || state.loadedBytes !== null || state.touchedMemory.size > 0) {
+        updatedSnapshots[state.activeFileId] = buildSnapshotFromState(state);
+      }
+
+      state.executingLineCallback?.(null);
+
+      const targetSnap = updatedSnapshots[nextKey];
+      if (targetSnap) {
+        return {
+          activeFileId: nextKey,
+          snapshotsByFile: updatedSnapshots,
+          isRunning: false,
+          registers: { ...targetSnap.registers },
+          flags: { ...targetSnap.flags },
+          pc: targetSnap.pc,
+          sp: targetSnap.sp,
+          halted: targetSnap.halted,
+          // Keep single shared 64KB RAM consistent across files
+          memory: state.memory,
+          loadedBytes: targetSnap.loadedBytes ? new Uint8Array(targetSnap.loadedBytes) : null,
+          placedChunks: targetSnap.placedChunks,
+          startAddress: targetSnap.startAddress,
+          addressMap: targetSnap.addressMap,
+          symbols: targetSnap.symbols,
+          isAssembled: targetSnap.isAssembled,
+          touchedMemory: new Set(targetSnap.touchedMemory),
+          initialMemorySnapshot: targetSnap.initialMemorySnapshot
+            ? new Uint8Array(targetSnap.initialMemorySnapshot)
+            : null,
+          configuredMemoryOverrides: { ...targetSnap.configuredMemoryOverrides },
+        };
+      }
+
+      const fresh = createInitialCpuState();
+      return {
+        ...fresh,
+        activeFileId: nextKey,
+        snapshotsByFile: updatedSnapshots,
+        isRunning: false,
+        // Keep single shared 64KB RAM consistent across files
+        memory: state.memory,
+        loadedBytes: null,
+        placedChunks: [],
+        startAddress: 0x0000,
+        addressMap: [],
+        symbols: {},
+        isAssembled: false,
+        touchedMemory: new Set<number>(),
+        initialMemorySnapshot: null,
+        configuredMemoryOverrides: {},
+      };
+    });
+  },
+
+  saveMemorySetupForFile: (fileId, overrides, customRows) => {
+    const key = fileId || DEFAULT_FILE_KEY;
+    set((state) => ({
+      memorySetupByFile: {
+        ...state.memorySetupByFile,
+        [key]: { overrides: { ...overrides }, customRows: [...customRows] },
+      },
+    }));
+  },
+
+  removeFileState: (fileId) => {
+    set((state) => {
+      const nextSnaps = { ...state.snapshotsByFile };
+      delete nextSnaps[fileId];
+      const nextSetup = { ...state.memorySetupByFile };
+      delete nextSetup[fileId];
+      return {
+        snapshotsByFile: nextSnaps,
+        memorySetupByFile: nextSetup,
+      };
+    });
+  },
 
   setExecutionDelayMs: (delay) => set({ executionDelayMs: delay }),
 
@@ -153,7 +303,7 @@ export const useCpuStore = create<CpuStoreState>((set, get) => ({
         });
       }
 
-      return {
+      const nextPartial = {
         memory: newMemory,
         loadedBytes: bytes,
         placedChunks,
@@ -170,6 +320,15 @@ export const useCpuStore = create<CpuStoreState>((set, get) => ({
         touchedMemory: new Set<number>(),
         initialMemorySnapshot: new Uint8Array(newMemory),
         configuredMemoryOverrides: dataOverrides,
+      };
+
+      const merged = { ...state, ...nextPartial };
+      return {
+        ...nextPartial,
+        snapshotsByFile: {
+          ...state.snapshotsByFile,
+          [state.activeFileId]: buildSnapshotFromState(merged),
+        },
       };
     });
   },
@@ -190,7 +349,17 @@ export const useCpuStore = create<CpuStoreState>((set, get) => ({
     });
   },
 
-  setIsAssembled: (val) => set({ isAssembled: val }),
+  setIsAssembled: (val) =>
+    set((state) => {
+      const merged = { ...state, isAssembled: val };
+      return {
+        isAssembled: val,
+        snapshotsByFile: {
+          ...state.snapshotsByFile,
+          [state.activeFileId]: buildSnapshotFromState(merged),
+        },
+      };
+    }),
 
   setExecutingLineCallback: (cb) => set({ executingLineCallback: cb }),
 
@@ -224,7 +393,7 @@ export const useCpuStore = create<CpuStoreState>((set, get) => ({
 
       state.executingLineCallback?.(null);
 
-      return {
+      const nextPartial = {
         ...initialState,
         memory: newMemory,
         loadedBytes: state.loadedBytes,
@@ -238,6 +407,14 @@ export const useCpuStore = create<CpuStoreState>((set, get) => ({
         touchedMemory: new Set<number>(),
         initialMemorySnapshot: state.initialMemorySnapshot ? new Uint8Array(state.initialMemorySnapshot) : new Uint8Array(newMemory),
         configuredMemoryOverrides: state.configuredMemoryOverrides,
+      };
+      const merged = { ...state, ...nextPartial };
+      return {
+        ...nextPartial,
+        snapshotsByFile: {
+          ...state.snapshotsByFile,
+          [state.activeFileId]: buildSnapshotFromState(merged),
+        },
       };
     });
   },
@@ -439,10 +616,20 @@ export const useCpuStore = create<CpuStoreState>((set, get) => ({
       ? nextState.pc & 0xffff
       : (currentPc + def.sizeBytes) & 0xffff;
 
-    set({
-      ...nextState,
-      pc: finalPc,
-      touchedMemory,
+    set((state) => {
+      const nextPartial = {
+        ...nextState,
+        pc: finalPc,
+        touchedMemory,
+      };
+      const merged = { ...state, ...nextPartial };
+      return {
+        ...nextPartial,
+        snapshotsByFile: {
+          ...state.snapshotsByFile,
+          [state.activeFileId]: buildSnapshotFromState(merged),
+        },
+      };
     });
 
     // Update line highlight in editor

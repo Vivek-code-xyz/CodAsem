@@ -36,6 +36,8 @@ interface PortsState {
   setInputValue: (portNumber: PortNumber, value: number) => void;
   /** Toggle output screen visibility for port */
   toggleScreenVisible: (portNumber: PortNumber) => void;
+  /** Explicitly set output screen visibility for port */
+  setScreenVisible: (portNumber: PortNumber, visible: boolean) => void;
   /** Clear output console history for port */
   clearPort: (portNumber: PortNumber) => void;
   /** Set custom binding label for port */
@@ -69,6 +71,7 @@ export const usePortsStore = create<PortsState>((set, get) => ({
           ...state.ports,
           [port]: {
             ...targetPort,
+            isVisible: true,
             outputLines: [...targetPort.outputLines.slice(-99), formattedLine],
           },
         },
@@ -138,6 +141,22 @@ export const usePortsStore = create<PortsState>((set, get) => ({
           [port]: {
             ...targetPort,
             isVisible: !targetPort.isVisible,
+          },
+        },
+      };
+    });
+  },
+
+  setScreenVisible: (portNumber, visible) => {
+    const port = portNumber & 0xff;
+    set((state) => {
+      const targetPort = state.ports[port] ?? createDefaultPort(port);
+      return {
+        ports: {
+          ...state.ports,
+          [port]: {
+            ...targetPort,
+            isVisible: visible,
           },
         },
       };

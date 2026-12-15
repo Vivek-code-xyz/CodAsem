@@ -2,8 +2,10 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useUIStore } from '@/stores/uiStore';
-import { useCpuStore } from '@/stores/cpuStore';
+import { useCpuStore, CustomMemoryRow } from '@/stores/cpuStore';
 import { useErrorLogStore } from '@/stores/errorLogStore';
+import { useFilesStore } from '@/stores/filesStore';
+import { usePortsStore } from '@/stores/portsStore';
 import { ScrollRegion } from '@/components/ui/ScrollRegion';
 import { toHex8Pad, toHex16Pad, toHex16Suffix } from '@/lib/utils/formatters';
 import { INSTRUCTION_TABLE } from '@/lib/emulator/instructions/table';
@@ -46,20 +48,62 @@ function parseHexInput(input: string): number | null {
 
 type AssembleResult = NonNullable<ReturnType<typeof useUIStore.getState>['pendingAssembleResult']>;
 
+/**
+ * Scan assembled instructions for IN (0xDB) and OUT (0xD3) hardware ports.
+ */
+function detectProgramPorts(pendingAssembleResult: AssembleResult): {
+  inPorts: number[];
+  outPorts: number[];
+} {
+  const inSet = new Set<number>();
+  const outSet = new Set<number>();
+  const instructionAddrs = new Set((pendingAssembleResult.addressMap ?? []).map((m) => m.address & 0xffff));
+
+  if (pendingAssembleResult.placedChunks && pendingAssembleResult.placedChunks.length > 0) {
+    pendingAssembleResult.placedChunks.forEach((chunk) => {
+      const addr = chunk.address & 0xffff;
+      if (instructionAddrs.size > 0 && !instructionAddrs.has(addr)) return;
+      if (chunk.bytes.length === 2) {
+        const opcode = (chunk.bytes[0] ?? 0) & 0xff;
+        const port = (chunk.bytes[1] ?? 0) & 0xff;
+        if (opcode === 0xdb) inSet.add(port);
+        if (opcode === 0xd3) outSet.add(port);
+      }
+    });
+  } else if (pendingAssembleResult.bytes && pendingAssembleResult.bytes.length > 0) {
+    const bytes = pendingAssembleResult.bytes;
+    let i = 0;
+    while (i < bytes.length) {
+      const op = (bytes[i] ?? 0) & 0xff;
+      const def = INSTRUCTION_TABLE.find((d) => d.opcodeBase === op);
+      const size = def?.sizeBytes ?? 1;
+      if (op === 0xdb && i + 1 < bytes.length) inSet.add((bytes[i + 1] ?? 0) & 0xff);
+      if (op === 0xd3 && i + 1 < bytes.length) outSet.add((bytes[i + 1] ?? 0) & 0xff);
+      i += Math.max(1, size);
+    }
+  }
+
+  return {
+    inPorts: Array.from(inSet).sort((a, b) => a - b),
+    outPorts: Array.from(outSet).sort((a, b) => a - b),
+  };
+}
+
 function buildInitialMemoryValues(
   pendingAssembleResult: AssembleResult,
   currentCpuMemory: Uint8Array,
-  configuredMemoryOverrides: Record<number, number>
+  savedOverrides: Record<number, number>,
+  savedCustomRows: CustomMemoryRow[]
 ): Record<number, number> {
   const initialVals: Record<number, number> = {};
-  const seenAddresses = new Set<number>();
+  const codeAddresses = new Set<number>();
 
   if (pendingAssembleResult.placedChunks && pendingAssembleResult.placedChunks.length > 0) {
     pendingAssembleResult.placedChunks.forEach((chunk) => {
       chunk.bytes.forEach((b, idx) => {
         const addr = (chunk.address + idx) & 0xffff;
         initialVals[addr] = b & 0xff;
-        seenAddresses.add(addr);
+        codeAddresses.add(addr);
       });
     });
   } else if (pendingAssembleResult.bytes) {
@@ -67,7 +111,7 @@ function buildInitialMemoryValues(
     pendingAssembleResult.bytes.forEach((b, idx) => {
       const addr = (start + idx) & 0xffff;
       initialVals[addr] = b & 0xff;
-      seenAddresses.add(addr);
+      codeAddresses.add(addr);
     });
   }
 
@@ -80,39 +124,24 @@ function buildInitialMemoryValues(
   const instructionStartAddrs =
     pendingAssembleResult.placedChunks && pendingAssembleResult.placedChunks.length > 0
       ? pendingAssembleResult.placedChunks.map((c) => c.address & 0xffff)
-      : Array.from(seenAddresses);
+      : Array.from(codeAddresses);
 
   instructionStartAddrs.forEach((addr) => {
     if (checkOpcodesWithAddresses.includes(buffer[addr] ?? 0)) {
       const low = buffer[(addr + 1) & 0xffff] ?? 0;
       const high = buffer[(addr + 2) & 0xffff] ?? 0;
       const targetAddr = (high << 8) | low;
-      if (targetAddr > 0 && !seenAddresses.has(targetAddr)) {
-        seenAddresses.add(targetAddr);
-        initialVals[targetAddr] = currentCpuMemory[targetAddr] ?? 0x00;
+      if (targetAddr > 0 && !codeAddresses.has(targetAddr)) {
+        initialVals[targetAddr] = (savedOverrides[targetAddr] ?? currentCpuMemory[targetAddr] ?? 0x00) & 0xff;
       }
     }
   });
 
-  if (pendingAssembleResult.symbols) {
-    Object.values(pendingAssembleResult.symbols).forEach((symAddr) => {
-      if (initialVals[symAddr] === undefined) {
-        initialVals[symAddr] = currentCpuMemory[symAddr] ?? 0x00;
-      }
-      seenAddresses.add(symAddr);
-    });
-  }
-
-  if (configuredMemoryOverrides) {
-    Object.entries(configuredMemoryOverrides).forEach(([addrStr, val]) => {
-      const addr = Number(addrStr);
-      initialVals[addr] = currentCpuMemory[addr] !== undefined ? currentCpuMemory[addr] : (val & 0xff);
-      seenAddresses.add(addr);
-    });
-  }
-
-  useCpuStore.getState().touchedMemory.forEach((addr) => {
-    initialVals[addr] = currentCpuMemory[addr] ?? 0x00;
+  savedCustomRows.forEach((cr) => {
+    const addr = cr.address & 0xffff;
+    if (!codeAddresses.has(addr)) {
+      initialVals[addr] = (savedOverrides[addr] ?? currentCpuMemory[addr] ?? 0x00) & 0xff;
+    }
   });
 
   return initialVals;
@@ -120,11 +149,15 @@ function buildInitialMemoryValues(
 
 export function MemorySetupModal() {
   const { activeModal, pendingAssembleResult, closeMemorySetupModal } = useUIStore();
+  const activeTabId = useFilesStore((state) => state.activeTabId);
   if (activeModal !== 'memory-setup' || !pendingAssembleResult) return null;
+
+  const fileKey = activeTabId ?? '__global__';
 
   return (
     <MemorySetupModalContent
-      key={`${pendingAssembleResult.startAddress ?? 0}-${pendingAssembleResult.bytes?.length ?? 0}`}
+      key={`${fileKey}-${pendingAssembleResult.startAddress ?? 0}-${pendingAssembleResult.bytes?.length ?? 0}`}
+      fileKey={fileKey}
       pendingAssembleResult={pendingAssembleResult}
       closeMemorySetupModal={closeMemorySetupModal}
     />
@@ -132,19 +165,42 @@ export function MemorySetupModal() {
 }
 
 function MemorySetupModalContent({
+  fileKey,
   pendingAssembleResult,
   closeMemorySetupModal,
 }: {
+  fileKey: string;
   pendingAssembleResult: AssembleResult;
   closeMemorySetupModal: () => void;
 }) {
-  const { loadProgram, run, memory: currentCpuMemory, configuredMemoryOverrides } = useCpuStore();
-  const { addEntries } = useErrorLogStore();
+  const { loadProgram, run, memory: currentCpuMemory, memorySetupByFile, saveMemorySetupForFile } = useCpuStore();
+  const { addEntries, clear } = useErrorLogStore();
+  const { ports, setInputValue, setScreenVisible } = usePortsStore();
+
+  const savedFileSetup = memorySetupByFile[fileKey];
+  const { inPorts, outPorts } = useMemo(
+    () => detectProgramPorts(pendingAssembleResult),
+    [pendingAssembleResult]
+  );
 
   const [memoryValues, setMemoryValues] = useState<Record<number, number>>(() =>
-    buildInitialMemoryValues(pendingAssembleResult, currentCpuMemory, configuredMemoryOverrides)
+    buildInitialMemoryValues(
+      pendingAssembleResult,
+      currentCpuMemory,
+      savedFileSetup?.overrides ?? {},
+      savedFileSetup?.customRows ?? []
+    )
   );
-  const [customRows, setCustomRows] = useState<Array<{ address: number; label: string }>>([]);
+  const [customRows, setCustomRows] = useState<CustomMemoryRow[]>(
+    () => savedFileSetup?.customRows ?? []
+  );
+  const [portInputs, setPortInputs] = useState<Record<number, number>>(() => {
+    const initial: Record<number, number> = {};
+    inPorts.forEach((p) => {
+      initial[p] = ports[p]?.inputValue ?? 0x00;
+    });
+    return initial;
+  });
 
   // New Custom Location Form State
   const [newAddrInput, setNewAddrInput] = useState('');
@@ -287,7 +343,6 @@ function MemorySetupModalContent({
       return;
     }
 
-    // Automatically fetch the actual current memory byte at this address
     const fetchedVal = memoryValues[addr] ?? currentCpuMemory[addr] ?? 0x00;
 
     setCustomRows((prev) => [
@@ -317,6 +372,36 @@ function MemorySetupModalContent({
     (shouldRun: boolean) => {
       if (!pendingAssembleResult.bytes) return;
 
+      const codeAddrSet = new Set<number>();
+      if (pendingAssembleResult.placedChunks && pendingAssembleResult.placedChunks.length > 0) {
+        pendingAssembleResult.placedChunks.forEach((chunk) => {
+          chunk.bytes.forEach((_, idx) => codeAddrSet.add((chunk.address + idx) & 0xffff));
+        });
+      } else {
+        const start = pendingAssembleResult.startAddress ?? 0x0000;
+        pendingAssembleResult.bytes.forEach((_, idx) => codeAddrSet.add((start + idx) & 0xffff));
+      }
+
+      const dataOverrides: Record<number, number> = {};
+      Object.entries(memoryValues).forEach(([addrStr, val]) => {
+        const addr = Number(addrStr) & 0xffff;
+        if (!codeAddrSet.has(addr)) {
+          dataOverrides[addr] = val & 0xff;
+        }
+      });
+
+      saveMemorySetupForFile(fileKey, dataOverrides, customRows);
+
+      // Apply IN port pre-execution values
+      inPorts.forEach((p) => {
+        setInputValue(p, (portInputs[p] ?? 0x00) & 0xff);
+      });
+
+      // Automatically display OUT port popups without requiring "Screen On"
+      outPorts.forEach((p) => {
+        setScreenVisible(p, true);
+      });
+
       loadProgram(
         pendingAssembleResult.bytes,
         pendingAssembleResult.startAddress ?? 0x0000,
@@ -326,10 +411,11 @@ function MemorySetupModalContent({
         memoryValues
       );
 
+      clear('runtime');
       addEntries([
         {
           severity: 'info',
-          message: `Loaded program and initialized ${Object.keys(memoryValues).length} memory location(s) with pre-execution values.`,
+          message: `Loaded program and initialized ${Object.keys(memoryValues).length} memory location(s)${inPorts.length > 0 ? ` and ${inPorts.length} IN port(s)` : ''}.`,
           source: 'runtime',
         },
       ]);
@@ -342,7 +428,23 @@ function MemorySetupModalContent({
         }, 50);
       }
     },
-    [pendingAssembleResult, loadProgram, memoryValues, addEntries, closeMemorySetupModal, run]
+    [
+      pendingAssembleResult,
+      memoryValues,
+      saveMemorySetupForFile,
+      fileKey,
+      customRows,
+      inPorts,
+      portInputs,
+      setInputValue,
+      outPorts,
+      setScreenVisible,
+      loadProgram,
+      clear,
+      addEntries,
+      closeMemorySetupModal,
+      run,
+    ]
   );
 
   // Global Keyboard Shortcuts inside Modal (Esc = Close, F5/Ctrl+Enter = Run)
@@ -478,9 +580,85 @@ function MemorySetupModalContent({
               <div className="divide-y divide-[var(--border-subtle)]">
                 {dataRows.map(renderRow)}
               </div>
-            ) : (
+            ) : inPorts.length === 0 ? (
               <div className="px-6 py-6 text-sm text-[var(--text-secondary)] border-b border-[var(--border-subtle)]">
                 No data addresses referenced in code. Add an address below or run as-is.
+              </div>
+            ) : null}
+
+            {/* Input Ports (IN instructions) Section */}
+            {inPorts.length > 0 && (
+              <div className="border-t border-[var(--border-subtle)]">
+                <div className="px-6 py-2 bg-[var(--bg-panel-raised)]/40 border-b border-[var(--border-subtle)] text-xs font-medium text-[var(--text-secondary)]">
+                  Input ports (IN)
+                </div>
+                <div className="divide-y divide-[var(--border-subtle)]">
+                  {inPorts.map((port) => {
+                    const pVal = portInputs[port] ?? 0x00;
+                    const portHex = toHex8Pad(port);
+                    return (
+                      <div
+                        key={`in-port-${port}`}
+                        className="grid grid-cols-12 gap-3 items-center px-6 py-2.5 hover:bg-[var(--bg-panel-raised)]/60 transition-colors"
+                      >
+                        <div className="col-span-3 flex items-baseline gap-2 min-w-0">
+                          <span className="font-mono font-semibold text-sm text-[var(--text-primary)]">
+                            {portHex}H
+                          </span>
+                          <span className="font-mono text-xs text-[var(--text-muted)]">
+                            0x{portHex}
+                          </span>
+                        </div>
+                        <div className="col-span-5 min-w-0">
+                          <span className="block truncate text-sm text-[var(--accent-text)] font-medium">
+                            Input Port for IN [{portHex}H]
+                          </span>
+                        </div>
+                        <div className="col-span-3 flex items-center justify-end">
+                          <div className="inline-flex items-center rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-base)] focus-within:border-[var(--accent)] overflow-hidden">
+                            <input
+                              type="text"
+                              defaultValue={toHex8Pad(pVal)}
+                              key={`in-port-input-${port}-${pVal}`}
+                              onBlur={(e) => {
+                                const parsed = parseHexInput(e.target.value);
+                                if (parsed !== null) {
+                                  const nextVal = parsed & 0xff;
+                                  setPortInputs((prev) => ({ ...prev, [port]: nextVal }));
+                                  e.target.value = toHex8Pad(nextVal);
+                                } else {
+                                  e.target.value = toHex8Pad(pVal);
+                                }
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  (e.target as HTMLInputElement).blur();
+                                }
+                              }}
+                              maxLength={2}
+                              aria-label={`Input byte for port ${portHex}H`}
+                              className="w-12 px-2 py-1 text-right font-mono font-semibold text-sm bg-transparent text-[var(--text-primary)] outline-none uppercase"
+                              title="Edit IN port byte value in hex"
+                            />
+                            <span className="px-2 py-1 text-xs font-mono font-semibold text-[var(--text-muted)] bg-[var(--bg-panel-raised)] border-l border-[var(--border-subtle)] select-none">
+                              H
+                            </span>
+                          </div>
+                        </div>
+                        <div className="col-span-1 flex items-center justify-end">
+                          <span className="text-xs text-[var(--text-muted)] pr-2">—</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Output Ports Auto-Display Notice */}
+            {outPorts.length > 0 && (
+              <div className="px-6 py-2.5 border-t border-[var(--border-subtle)] bg-[var(--accent-surface)]/40 text-xs text-[var(--text-secondary)]">
+                Output port screen{outPorts.length > 1 ? 's' : ''} ({outPorts.map((p) => `${toHex8Pad(p)}H`).join(', ')}) will open automatically on execution.
               </div>
             )}
 

@@ -245,6 +245,16 @@ export const useFilesStore = create<FilesState>((set, get) => ({
     set({ files: remainingFiles, openTabIds, activeTabId });
     deleteFileStorage(id);
     saveTabsStateStorage(activeTabId, openTabIds);
+
+    // Clean up deleted file's isolated console, snapshot & memory setup
+    import('./errorLogStore').then(({ useErrorLogStore }) => {
+      useErrorLogStore.getState().removeFileLogs(id);
+      useErrorLogStore.getState().setActiveFile(activeTabId);
+    });
+    import('./cpuStore').then(({ useCpuStore }) => {
+      useCpuStore.getState().removeFileState(id);
+      useCpuStore.getState().setActiveFile(activeTabId);
+    });
   },
 
   exportActiveFile: () => {

@@ -1,0 +1,434 @@
+/* Hallmark: CodeAsem exact dark/light surfaces + solid unit left-edge markers */
+/* Critique: Neutral surfaces preserve datasheet calm while solid left edges distinguish each unit */
+
+.arch,
+.arch * {
+  box-sizing: border-box;
+}
+
+.arch {
+  --arch-accent: var(--site-accent, #2cbb5d);
+  --font-ui: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  position: relative;
+  font-family: var(--font-ui);
+  color: var(--text);
+}
+
+.arch[data-theme="dark"] {
+  /* Exact CodeAsem Dark Mode Palette */
+  --bg: #1a1a1a;
+  --surface: #262626;
+  --surface-2: #2f2f2f;
+  --stroke: #383838;
+  --stroke-strong: #484848;
+  --text: #eff2f6;
+  --text-muted: #a8a8a8;
+  --bus: #6b7280;
+  --accent: var(--site-accent, #2cbb5d);
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --card-bg: #262626;
+  --card-border: #484848;
+  --grid-dot: #2e2e2e;
+  --card-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+
+  /* Solid left-edge unit markers */
+  --edge-interrupt: #818cf8;
+  --edge-serial: #14b8a6;
+  --edge-bus: #f59e0b;
+  --edge-acc: #2cbb5d;
+  --edge-temp: #f59e0b;
+  --edge-flags: #38bdf8;
+  --edge-alu: #2cbb5d;
+  --edge-ir: #ef4743;
+  --edge-decoder: #ec4899;
+  --edge-regs: #38bdf8;
+  --edge-addr-buf: #0ea5e9;
+  --edge-data-buf: #a78bfa;
+  --edge-timing: #f97316;
+}
+
+.arch[data-theme="light"] {
+  /* Exact CodeAsem Light Mode Palette */
+  --bg: #f5f5f5;
+  --surface: #ffffff;
+  --surface-2: #f0f0f0;
+  --stroke: #e0e0e0;
+  --stroke-strong: #cccccc;
+  --text: #262626;
+  --text-muted: #525252;
+  --bus: #6b7686;
+  --accent: var(--site-accent, #23964a);
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+  --card-bg: #ffffff;
+  --card-border: #cccccc;
+  --grid-dot: #e5e5e5;
+  --card-shadow: 0 8px 24px rgba(16, 24, 40, 0.12);
+
+  /* Solid left-edge unit markers */
+  --edge-interrupt: #4f46e5;
+  --edge-serial: #0d9488;
+  --edge-bus: #d97706;
+  --edge-acc: #23964a;
+  --edge-temp: #d97706;
+  --edge-flags: #0284c7;
+  --edge-alu: #23964a;
+  --edge-ir: #dc2626;
+  --edge-decoder: #db2777;
+  --edge-regs: #0284c7;
+  --edge-addr-buf: #0369a1;
+  --edge-data-buf: #7c3aed;
+  --edge-timing: #ea580c;
+}
+
+.arch-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.arch-title {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.arch-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.arch-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.arch-viewport {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  background-color: var(--bg);
+  transition: background-color 200ms ease, border-color 200ms ease;
+}
+
+.arch-svg {
+  display: block;
+  width: 100%;
+  min-width: 720px;
+  height: auto;
+  shape-rendering: geometricPrecision;
+  user-select: none;
+}
+
+.arch-svg .arch-hairline {
+  vector-effect: non-scaling-stroke;
+}
+
+/* Interactive Nodes & Paths */
+.arch .node {
+  cursor: pointer;
+  outline: none;
+  transition: opacity 180ms ease;
+}
+
+.arch .node .node-box {
+  fill: var(--surface);
+  stroke: var(--stroke);
+  stroke-width: 1;
+  transition: fill 150ms ease, stroke 150ms ease, stroke-width 150ms ease;
+}
+
+.arch .node .node-box-alt {
+  fill: var(--surface-2);
+  stroke: var(--stroke-strong);
+  stroke-width: 1;
+  transition: fill 150ms ease, stroke 150ms ease, stroke-width 150ms ease;
+}
+
+.arch .node .node-cell {
+  fill: transparent;
+  transition: fill 150ms ease;
+}
+
+.arch .node:hover .node-box,
+.arch .node.is-active .node-box,
+.arch .node:hover .node-box-alt,
+.arch .node.is-active .node-box-alt {
+  fill: color-mix(in srgb, var(--node-color, var(--accent)) 14%, transparent);
+  stroke: var(--node-color, var(--accent));
+  stroke-width: 1.5;
+}
+
+.arch .node:hover .node-cell,
+.arch .node.is-active .node-cell {
+  fill: color-mix(in srgb, var(--node-color, var(--accent)) 14%, transparent);
+}
+
+.arch .node:hover .pin-hit,
+.arch .node.is-active .pin-hit {
+  fill: color-mix(in srgb, var(--node-color, var(--accent)) 14%, transparent);
+  stroke: var(--node-color, var(--accent));
+}
+
+.arch .node:hover .pin-label,
+.arch .node.is-active .pin-label {
+  fill: var(--node-color, var(--accent));
+}
+
+.arch .node:focus-visible {
+  outline: 2px solid var(--node-color, var(--accent));
+  outline-offset: 2px;
+}
+
+/* Hover-active dimming & flow */
+.arch.has-active .node:not(.is-active):not(.is-related),
+.arch.has-active .arch-path:not(.is-related) {
+  opacity: 0.45;
+}
+
+.arch .arch-path {
+  fill: none;
+  transition: opacity 180ms ease, stroke 150ms ease, stroke-width 150ms ease;
+}
+
+.arch .arch-path.path-data {
+  stroke: var(--bus);
+  stroke-width: 1.5;
+}
+
+.arch .arch-path.path-ctrl {
+  stroke: var(--bus);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
+.arch .arch-path.is-related {
+  stroke: var(--active-color, var(--accent));
+  stroke-width: 1.75;
+  stroke-dasharray: 6 6;
+  animation: arch-flow 1.2s linear infinite;
+}
+
+@keyframes arch-flow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Initial Staggered Reveal (once, < 600ms total) */
+@keyframes arch-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.arch .arch-reveal-group {
+  animation: arch-reveal 260ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+/* Floating Tooltip Card (only element with shadow) */
+.arch-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 40;
+  width: 280px;
+  max-width: calc(100vw - 24px);
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--card-border);
+  background-color: var(--card-bg);
+  box-shadow: var(--card-shadow);
+  color: var(--text);
+  font-family: var(--font-ui);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 90ms ease;
+}
+
+.arch-card.is-open {
+  opacity: 1;
+  pointer-events: auto;
+  animation: arch-card-in 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes arch-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.arch-card-arrow {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background-color: var(--card-bg);
+  border-left: 1px solid var(--card-border);
+  border-top: 1px solid var(--card-border);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.arch-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.arch-card-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.arch-card-head-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.arch-card-cat {
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--active-color, var(--accent)) 45%, var(--stroke));
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--active-color, var(--text-muted));
+  white-space: nowrap;
+}
+
+.arch-card-pin-badge {
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--active-color, var(--accent));
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--active-color, var(--accent));
+}
+
+.arch-card-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--stroke);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.arch-card-close:hover {
+  color: var(--text);
+  border-color: var(--stroke-strong);
+}
+
+.arch-card-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.arch-card-desc {
+  margin: 0 0 10px 0;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.arch-card-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 8px 0 0 0;
+  border-top: 1px solid var(--stroke);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.arch-card-facts dt {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.arch-card-facts dd {
+  margin: 0;
+  color: var(--text);
+  font-weight: 500;
+  text-align: right;
+}
+
+.arch-card-used {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--stroke);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.arch-card-mnemonic {
+  padding: 1px 6px;
+  border-radius: 3px;
+  border: 1px solid var(--stroke);
+  background-color: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+/* Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  .arch *,
+  .arch .arch-reveal-group,
+  .arch .arch-path.is-related,
+  .arch-card.is-open {
+    animation: none !important;
+    transition: opacity 120ms ease !important;
+  }
+}

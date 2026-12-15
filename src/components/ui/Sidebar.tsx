@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
+import Link from 'next/link';
 import { useFilesStore } from '@/stores/filesStore';
 import { useUIStore } from '@/stores/uiStore';
 import {
@@ -16,6 +17,7 @@ import {
   X,
   Search,
   FolderOpen,
+  Cpu,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -93,6 +95,15 @@ export function Sidebar({ width }: SidebarProps) {
             Explorer
           </span>
         </button>
+
+        <Link
+          href="/architecture"
+          className="mt-auto p-1.5 rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-panel-hover)] transition-colors cursor-pointer"
+          title="8085 Architecture"
+          aria-label="Open 8085 Architecture diagram"
+        >
+          <Cpu className="w-4 h-4 text-[var(--accent)]" />
+        </Link>
       </aside>
     );
   }
@@ -279,9 +290,23 @@ export function Sidebar({ width }: SidebarProps) {
         )}
       </div>
 
-      {/* Footer Info */}
-      <div className="px-3 py-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-panel)] text-xs text-[var(--text-muted)] font-sans flex items-center justify-between flex-none">
-        <span>{Object.keys(files).length} file{Object.keys(files).length === 1 ? '' : 's'}</span>
+      {/* Bottom-Left Integration: 8085 Architecture Button & File Count */}
+      <div className="p-2 border-t border-[var(--border-subtle)] bg-[var(--bg-panel)] space-y-2 flex-none">
+        <Link
+          href="/architecture"
+          className="w-full px-2.5 py-2 rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-panel-raised)] hover:bg-[var(--bg-panel-hover)] hover:border-[var(--accent)]/60 text-xs font-medium text-[var(--text-primary)] flex items-center justify-between gap-2 transition-colors cursor-pointer"
+          title="Open interactive 8085 Microprocessor Architecture diagram"
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <Cpu className="w-3.5 h-3.5 text-[var(--accent)] flex-none" />
+            <span className="truncate">8085 Architecture</span>
+          </span>
+          <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)] flex-none" />
+        </Link>
+
+        <div className="px-1 text-[11px] text-[var(--text-muted)] font-sans flex items-center justify-between">
+          <span>{Object.keys(files).length} file{Object.keys(files).length === 1 ? '' : 's'}</span>
+        </div>
       </div>
     </aside>
   );

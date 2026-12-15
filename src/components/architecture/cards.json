@@ -1,0 +1,564 @@
+[
+  {
+    "id": "interrupt-control",
+    "name": "Interrupt Control",
+    "category": "Control",
+    "description": "Arbitrates five hardware interrupt inputs by priority and diverts execution to the active Interrupt Service Routine.",
+    "facts": [
+      { "label": "Inputs", "value": "TRAP, RST 7.5–5.5, INTR" },
+      { "label": "Priority", "value": "TRAP > 7.5 > 6.5 > 5.5 > INTR" },
+      { "label": "Output", "value": "INTA̅ (active low)" }
+    ],
+    "related": ["path-int-bus", "path-int-ctrl", "pin-intr", "pin-inta", "pin-rst55", "pin-rst65", "pin-rst75", "pin-trap", "internal-bus"],
+    "usedIn": ["EI", "DI", "RIM", "SIM"]
+  },
+  {
+    "id": "serial-control",
+    "name": "Serial I/O Control",
+    "category": "Control",
+    "description": "Transfers single-bit serial streams between bit 7 of the accumulator and the external SID and SOD pins.",
+    "facts": [
+      { "label": "Width", "value": "1-bit serial" },
+      { "label": "Direction", "value": "SID in / SOD out" }
+    ],
+    "related": ["path-serial-bus", "pin-sid", "pin-sod", "internal-bus"],
+    "usedIn": ["RIM", "SIM"]
+  },
+  {
+    "id": "internal-bus",
+    "name": "8-Bit Internal Data Bus",
+    "category": "Datapath",
+    "description": "Shared 8-bit bidirectional bus routing opcodes, operands, and ALU results across all internal CPU blocks.",
+    "facts": [
+      { "label": "Width", "value": "8-bit" },
+      { "label": "Direction", "value": "Bidirectional" }
+    ],
+    "related": [
+      "path-int-bus",
+      "path-serial-bus",
+      "path-acc-bus",
+      "path-temp-bus",
+      "path-flags-bus",
+      "path-alu-bus",
+      "path-ir-bus",
+      "path-reg-bus",
+      "path-data-bus"
+    ]
+  },
+  {
+    "id": "accumulator",
+    "name": "Accumulator (A)",
+    "category": "Datapath",
+    "description": "Primary 8-bit working register that supplies one ALU operand and holds most arithmetic, logic, and I/O results.",
+    "facts": [
+      { "label": "Width", "value": "8-bit" },
+      { "label": "Pair", "value": "PSW (with Flags)" }
+    ],
+    "related": ["path-acc-bus", "path-acc-alu", "internal-bus", "alu"],
+    "usedIn": ["ADD", "LDA", "STA"]
+  },
+  {
+    "id": "temp-register",
+    "name": "Temporary Register",
+    "category": "Datapath",
+    "description": "Internal 8-bit holding register that latches the second operand from the bus for ALU execution.",
+    "facts": [
+      { "label": "Width", "value": "8-bit" },
+      { "label": "Access", "value": "Internal only" }
+    ],
+    "related": ["path-temp-bus", "path-temp-alu", "internal-bus", "alu"]
+  },
+  {
+    "id": "flags",
+    "name": "Flag Register",
+    "category": "Datapath",
+    "description": "Five status flip-flops updated by ALU results to record Sign, Zero, Auxiliary Carry, Parity, and Carry.",
+    "facts": [
+      { "label": "Width", "value": "8-bit (5 active)" },
+      { "label": "Bit order", "value": "S Z _ AC _ P _ CY" }
+    ],
+    "related": ["path-flags-bus", "path-alu-flags", "alu", "internal-bus"],
+    "usedIn": ["JZ", "JC", "PUSH PSW"]
+  },
+  {
+    "id": "alu",
+    "name": "Arithmetic & Logic Unit",
+    "category": "Datapath",
+    "description": "Executes 8-bit arithmetic, bitwise logic, compare, and shift operations on the Accumulator and Temp Register.",
+    "facts": [
+      { "label": "Width", "value": "8-bit" },
+      { "label": "Outputs", "value": "Internal bus & Flags" }
+    ],
+    "related": ["path-acc-alu", "path-temp-alu", "path-alu-flags", "path-alu-bus", "path-ctrl-alu", "accumulator", "temp-register", "flags"],
+    "usedIn": ["ADD", "SUB", "ANA"]
+  },
+  {
+    "id": "instruction-register",
+    "name": "Instruction Register (IR)",
+    "category": "Control",
+    "description": "Stores the fetched 8-bit opcode during the instruction cycle while the decoder translates it.",
+    "facts": [
+      { "label": "Width", "value": "8-bit" },
+      { "label": "Access", "value": "Internal only" }
+    ],
+    "related": ["path-ir-bus", "path-ir-dec", "internal-bus", "instruction-decoder"]
+  },
+  {
+    "id": "instruction-decoder",
+    "name": "Instruction Decoder",
+    "category": "Control",
+    "description": "Decodes the opcode in IR and encodes the required machine cycles for the Timing and Control Unit.",
+    "facts": [
+      { "label": "Input", "value": "8-bit IR" },
+      { "label": "Output", "value": "Cycle control signals" }
+    ],
+    "related": ["path-ir-dec", "path-dec-ctrl", "instruction-register", "timing-control"]
+  },
+  {
+    "id": "register-array",
+    "name": "Register Array",
+    "category": "Datapath",
+    "description": "Holds six programmable 8-bit registers (B–L), internal W/Z temporaries, 16-bit SP/PC, and the address latch.",
+    "facts": [
+      { "label": "8-bit regs", "value": "B, C, D, E, H, L, W, Z" },
+      { "label": "16-bit", "value": "SP, PC, Inc/Dec latch" }
+    ],
+    "related": ["path-reg-bus", "path-reg-buf", "path-ctrl-reg", "internal-bus", "address-buffer", "data-address-buffer"],
+    "usedIn": ["MOV", "LXI", "DAD"]
+  },
+  {
+    "id": "reg-wz",
+    "name": "W & Z Temporary Registers",
+    "category": "Datapath",
+    "description": "Reserved internal 8-bit pair used by microcode to hold 16-bit addresses and intermediate swaps.",
+    "facts": [
+      { "label": "Width", "value": "8-bit each (16-bit WZ)" },
+      { "label": "Access", "value": "Internal only" }
+    ],
+    "related": ["path-reg-bus", "register-array"],
+    "usedIn": ["XCHG", "JMP", "CALL"]
+  },
+  {
+    "id": "reg-bc",
+    "name": "B & C Registers",
+    "category": "Datapath",
+    "description": "General-purpose 8-bit registers that combine into the 16-bit BC pair for memory addressing and loops.",
+    "facts": [
+      { "label": "Width", "value": "8-bit (BC 16-bit)" },
+      { "label": "Access", "value": "Read / Write" }
+    ],
+    "related": ["path-reg-bus", "register-array"],
+    "usedIn": ["LDAX B", "STAX B", "LXI B"]
+  },
+  {
+    "id": "reg-de",
+    "name": "D & E Registers",
+    "category": "Datapath",
+    "description": "General-purpose 8-bit registers that pair as DE for 16-bit data pointers and HL exchange operations.",
+    "facts": [
+      { "label": "Width", "value": "8-bit (DE 16-bit)" },
+      { "label": "Access", "value": "Read / Write" }
+    ],
+    "related": ["path-reg-bus", "register-array"],
+    "usedIn": ["XCHG", "LDAX D", "LXI D"]
+  },
+  {
+    "id": "reg-hl",
+    "name": "H & L Registers",
+    "category": "Datapath",
+    "description": "Primary 16-bit memory pointer pair (M) and 16-bit accumulator destination for double-addition instructions.",
+    "facts": [
+      { "label": "Width", "value": "8-bit (HL 16-bit)" },
+      { "label": "Indirect ref", "value": "M = memory[HL]" }
+    ],
+    "related": ["path-reg-bus", "register-array"],
+    "usedIn": ["MOV A,M", "DAD", "PCHL"]
+  },
+  {
+    "id": "reg-sp",
+    "name": "Stack Pointer (SP)",
+    "category": "Datapath",
+    "description": "16-bit pointer tracking the top of the LIFO stack in memory; decrements on pushes and increments on pops.",
+    "facts": [
+      { "label": "Width", "value": "16-bit" },
+      { "label": "Growth", "value": "Downward (SP − 2)" }
+    ],
+    "related": ["path-reg-buf", "address-buffer", "data-address-buffer"],
+    "usedIn": ["PUSH", "POP", "CALL"]
+  },
+  {
+    "id": "reg-pc",
+    "name": "Program Counter (PC)",
+    "category": "Datapath",
+    "description": "16-bit register holding the address of the next instruction byte to fetch; auto-increments each fetch.",
+    "facts": [
+      { "label": "Width", "value": "16-bit" },
+      { "label": "Range", "value": "0000H–FFFFH" }
+    ],
+    "related": ["path-reg-buf", "address-buffer", "data-address-buffer"],
+    "usedIn": ["JMP", "CALL", "RST"]
+  },
+  {
+    "id": "reg-latch",
+    "name": "Increment / Decrement Latch",
+    "category": "Datapath",
+    "description": "16-bit adder/subtractor circuit that increments PC/SP or decrements SP and register pairs by 1.",
+    "facts": [
+      { "label": "Width", "value": "16-bit" },
+      { "label": "Function", "value": "+1 / −1 in place" }
+    ],
+    "related": ["path-reg-buf"],
+    "usedIn": ["INX", "DCX", "PUSH"]
+  },
+  {
+    "id": "address-buffer",
+    "name": "Address Buffer",
+    "category": "Datapath",
+    "description": "Unidirectional 8-bit output buffer driving the upper address byte onto external lines A15–A8.",
+    "facts": [
+      { "label": "Width", "value": "8-bit" },
+      { "label": "Direction", "value": "Output (A15–A8)" }
+    ],
+    "related": ["path-reg-buf", "bus-a15-a8", "register-array"]
+  },
+  {
+    "id": "data-address-buffer",
+    "name": "Data / Address Buffer",
+    "category": "Datapath",
+    "description": "Bidirectional 8-bit buffer connecting AD7–AD0 with either the internal data bus or lower address byte.",
+    "facts": [
+      { "label": "Width", "value": "8-bit" },
+      { "label": "Direction", "value": "Bidirectional" }
+    ],
+    "related": ["path-data-bus", "path-reg-buf", "bus-ad7-ad0", "internal-bus"]
+  },
+  {
+    "id": "timing-control",
+    "name": "Timing & Control Unit",
+    "category": "Control",
+    "description": "Generates clock, strobe, status, DMA, and reset signals to synchronize internal blocks and external devices.",
+    "facts": [
+      { "label": "Clock", "value": "X1/X2 ÷ 2 → CLK OUT" },
+      { "label": "Strobes", "value": "ALE, RD̅, WR̅, IO/M̅" }
+    ],
+    "related": [
+      "path-dec-ctrl",
+      "path-ctrl-alu",
+      "path-ctrl-reg",
+      "path-int-ctrl",
+      "pin-clk",
+      "pin-ready",
+      "pin-rd",
+      "pin-wr",
+      "pin-ale",
+      "pin-s0",
+      "pin-s1",
+      "pin-iom",
+      "pin-hold",
+      "pin-hlda",
+      "pin-reset-in",
+      "pin-reset-out"
+    ],
+    "usedIn": ["HLT", "NOP"]
+  },
+  {
+    "id": "bus-a15-a8",
+    "name": "Address Bus (A15–A8)",
+    "category": "Datapath",
+    "description": "Unidirectional high-order 8-bit address lines specifying the upper byte of the 64 KB memory space.",
+    "facts": [
+      { "label": "Width", "value": "8-bit (bits 15–8)" },
+      { "label": "Direction", "value": "Output only" }
+    ],
+    "related": ["address-buffer", "path-reg-buf"]
+  },
+  {
+    "id": "bus-ad7-ad0",
+    "name": "Multiplexed Bus (AD7–AD0)",
+    "category": "Datapath",
+    "description": "Time-multiplexed lower address (A7–A0 when ALE = 1) and bidirectional data bus (D7–D0 when ALE = 0).",
+    "facts": [
+      { "label": "Width", "value": "8-bit multiplexed" },
+      { "label": "Demux pin", "value": "ALE" }
+    ],
+    "related": ["data-address-buffer", "path-data-bus", "pin-ale"]
+  },
+  {
+    "id": "pin-intr",
+    "name": "INTR",
+    "category": "Control",
+    "description": "General-purpose maskable interrupt request input; lowest priority and level-sensitive.",
+    "facts": [
+      { "label": "Direction", "value": "Input" },
+      { "label": "Trigger", "value": "Level-sensitive" },
+      { "label": "Priority", "value": "5 (lowest)" }
+    ],
+    "related": ["interrupt-control", "pin-inta"],
+    "usedIn": ["EI", "DI"]
+  },
+  {
+    "id": "pin-inta",
+    "name": "INTA̅",
+    "category": "Control",
+    "description": "Active-low acknowledge output prompting external hardware to place an RST n or CALL opcode on AD7–AD0.",
+    "facts": [
+      { "label": "Direction", "value": "Output" },
+      { "label": "Active level", "value": "Low" }
+    ],
+    "related": ["interrupt-control", "pin-intr"]
+  },
+  {
+    "id": "pin-rst55",
+    "name": "RST 5.5",
+    "category": "Control",
+    "description": "Maskable level-sensitive restart interrupt that vectors execution directly to address 002CH.",
+    "facts": [
+      { "label": "Direction", "value": "Input" },
+      { "label": "Vector", "value": "002CH" },
+      { "label": "Priority", "value": "4" }
+    ],
+    "related": ["interrupt-control"],
+    "usedIn": ["SIM", "RIM", "EI"]
+  },
+  {
+    "id": "pin-rst65",
+    "name": "RST 6.5",
+    "category": "Control",
+    "description": "Maskable level-sensitive restart interrupt that vectors execution directly to address 0034H.",
+    "facts": [
+      { "label": "Direction", "value": "Input" },
+      { "label": "Vector", "value": "0034H" },
+      { "label": "Priority", "value": "3" }
+    ],
+    "related": ["interrupt-control"],
+    "usedIn": ["SIM", "RIM", "EI"]
+  },
+  {
+    "id": "pin-rst75",
+    "name": "RST 7.5",
+    "category": "Control",
+    "description": "Highest-priority maskable interrupt; rising-edge triggered and latched internally to vector address 003CH.",
+    "facts": [
+      { "label": "Direction", "value": "Input" },
+      { "label": "Vector", "value": "003CH" },
+      { "label": "Priority", "value": "2 (edge-latched)" }
+    ],
+    "related": ["interrupt-control"],
+    "usedIn": ["SIM", "RIM"]
+  },
+  {
+    "id": "pin-trap",
+    "name": "TRAP",
+    "category": "Control",
+    "description": "Highest-priority non-maskable interrupt; cannot be disabled by DI or SIM and vectors to 0024H.",
+    "facts": [
+      { "label": "Direction", "value": "Input (edge + level)" },
+      { "label": "Vector", "value": "0024H" },
+      { "label": "Priority", "value": "1 (highest, NMI)" }
+    ],
+    "related": ["interrupt-control"]
+  },
+  {
+    "id": "pin-sid",
+    "name": "SID (Serial Input Data)",
+    "category": "Control",
+    "description": "1-bit serial data input sampled into bit 7 of the Accumulator whenever RIM executes.",
+    "facts": [
+      { "label": "Direction", "value": "Input" },
+      { "label": "Target bit", "value": "Accumulator bit 7" }
+    ],
+    "related": ["serial-control", "path-serial-bus"],
+    "usedIn": ["RIM"]
+  },
+  {
+    "id": "pin-sod",
+    "name": "SOD (Serial Output Data)",
+    "category": "Control",
+    "description": "1-bit serial data output driven from bit 7 of the Accumulator by SIM when bit 6 (SOE) is set.",
+    "facts": [
+      { "label": "Direction", "value": "Output" },
+      { "label": "Source bit", "value": "Accumulator bit 7" }
+    ],
+    "related": ["serial-control", "path-serial-bus"],
+    "usedIn": ["SIM"]
+  },
+  {
+    "id": "pin-vcc",
+    "name": "VCC (+5V)",
+    "category": "Control",
+    "description": "Regulated +5V DC power supply input required for stable internal NMOS logic levels.",
+    "facts": [
+      { "label": "Voltage", "value": "+5V ± 5%" },
+      { "label": "DIP pin", "value": "Pin 40" }
+    ],
+    "related": ["timing-control"]
+  },
+  {
+    "id": "pin-gnd",
+    "name": "VSS (GND)",
+    "category": "Control",
+    "description": "0V electrical ground reference for the microprocessor core and external bus drivers.",
+    "facts": [
+      { "label": "Potential", "value": "0V reference" },
+      { "label": "DIP pin", "value": "Pin 20" }
+    ],
+    "related": ["timing-control"]
+  },
+  {
+    "id": "pin-x1",
+    "name": "X1 (Crystal Input 1)",
+    "category": "Control",
+    "description": "Crystal or RC oscillator terminal feeding the internal clock generator (divided by 2).",
+    "facts": [
+      { "label": "Direction", "value": "Input" },
+      { "label": "DIP pin", "value": "Pin 1" }
+    ],
+    "related": ["timing-control", "pin-x2", "pin-clk"]
+  },
+  {
+    "id": "pin-x2",
+    "name": "X2 (Crystal Input 2)",
+    "category": "Control",
+    "description": "Second quartz crystal terminal paired with X1 to sustain stable clock oscillation.",
+    "facts": [
+      { "label": "Direction", "value": "Input" },
+      { "label": "DIP pin", "value": "Pin 2" }
+    ],
+    "related": ["timing-control", "pin-x1", "pin-clk"]
+  },
+  {
+    "id": "pin-clk",
+    "name": "CLK (OUT)",
+    "category": "Control",
+    "description": "System clock output running at half the X1/X2 crystal frequency to synchronize peripherals.",
+    "facts": [
+      { "label": "Direction", "value": "Output" },
+      { "label": "Frequency", "value": "f_xtal / 2" }
+    ],
+    "related": ["timing-control", "pin-x1", "pin-x2"]
+  },
+  {
+    "id": "pin-ready",
+    "name": "READY",
+    "category": "Control",
+    "description": "Synchronization input; when pulled low, the 8085 inserts Wait states until READY returns high.",
+    "facts": [
+      { "label": "Direction", "value": "Input" },
+      { "label": "When low", "value": "Insert Tw states" }
+    ],
+    "related": ["timing-control"]
+  },
+  {
+    "id": "pin-rd",
+    "name": "RD̅ (Read Strobe)",
+    "category": "Control",
+    "description": "Active-low strobe indicating the addressed memory location or I/O device is being read.",
+    "facts": [
+      { "label": "Direction", "value": "Output (tri-state)" },
+      { "label": "Active level", "value": "Low" }
+    ],
+    "related": ["timing-control"],
+    "usedIn": ["LDA", "MOV A,M", "IN"]
+  },
+  {
+    "id": "pin-wr",
+    "name": "WR̅ (Write Strobe)",
+    "category": "Control",
+    "description": "Active-low strobe signaling valid write data on AD7–AD0 for memory or an output port.",
+    "facts": [
+      { "label": "Direction", "value": "Output (tri-state)" },
+      { "label": "Active level", "value": "Low" }
+    ],
+    "related": ["timing-control"],
+    "usedIn": ["STA", "PUSH", "OUT"]
+  },
+  {
+    "id": "pin-ale",
+    "name": "ALE (Address Latch Enable)",
+    "category": "Control",
+    "description": "Pulses high during T1 of every machine cycle to latch A7–A0 from the multiplexed AD7–AD0 bus.",
+    "facts": [
+      { "label": "Direction", "value": "Output" },
+      { "label": "ALE = 1 / 0", "value": "A7–A0 / D7–D0" }
+    ],
+    "related": ["timing-control", "bus-ad7-ad0"]
+  },
+  {
+    "id": "pin-s0",
+    "name": "S0 (Machine Status 0)",
+    "category": "Control",
+    "description": "Status output paired with S1 and IO/M̅ to encode Fetch (11), Read (10), Write (01), or Halt (00).",
+    "facts": [
+      { "label": "Direction", "value": "Output" },
+      { "label": "Paired with", "value": "S1, IO/M̅" }
+    ],
+    "related": ["timing-control", "pin-s1", "pin-iom"]
+  },
+  {
+    "id": "pin-s1",
+    "name": "S1 (Machine Status 1)",
+    "category": "Control",
+    "description": "Status output combined with S0 and IO/M̅ to broadcast the active 8085 machine cycle.",
+    "facts": [
+      { "label": "Direction", "value": "Output" },
+      { "label": "Paired with", "value": "S0, IO/M̅" }
+    ],
+    "related": ["timing-control", "pin-s0", "pin-iom"]
+  },
+  {
+    "id": "pin-iom",
+    "name": "IO/M̅",
+    "category": "Control",
+    "description": "Indicates whether the current machine cycle targets an I/O port (high) or Memory (low).",
+    "facts": [
+      { "label": "Direction", "value": "Output (tri-state)" },
+      { "label": "1 / 0", "value": "I/O / Memory" }
+    ],
+    "related": ["timing-control"],
+    "usedIn": ["IN", "OUT", "LDA"]
+  },
+  {
+    "id": "pin-hold",
+    "name": "HOLD",
+    "category": "Control",
+    "description": "DMA request input asking the CPU to release address, data, and control buses after the cycle.",
+    "facts": [
+      { "label": "Direction", "value": "Input" },
+      { "label": "Handshake", "value": "Replied via HLDA" }
+    ],
+    "related": ["timing-control", "pin-hlda"]
+  },
+  {
+    "id": "pin-hlda",
+    "name": "HLDA (Hold Acknowledge)",
+    "category": "Control",
+    "description": "Indicates the 8085 has tri-stated its buses in response to HOLD for DMA transfers.",
+    "facts": [
+      { "label": "Direction", "value": "Output" },
+      { "label": "Handshake", "value": "Follows HOLD" }
+    ],
+    "related": ["timing-control", "pin-hold"]
+  },
+  {
+    "id": "pin-reset-in",
+    "name": "RESET IN̅",
+    "category": "Control",
+    "description": "Active-low reset input clearing PC to 0000H, disabling interrupts, and tri-stating the system buses.",
+    "facts": [
+      { "label": "Direction", "value": "Input" },
+      { "label": "Reset PC", "value": "0000H" }
+    ],
+    "related": ["timing-control", "pin-reset-out"]
+  },
+  {
+    "id": "pin-reset-out",
+    "name": "RESET OUT",
+    "category": "Control",
+    "description": "Active-high output synchronized with CLK to reset external peripherals whenever RESET IN̅ is low.",
+    "facts": [
+      { "label": "Direction", "value": "Output" },
+      { "label": "Triggered by", "value": "RESET IN̅" }
+    ],
+    "related": ["timing-control", "pin-reset-in"]
+  }
+]
